@@ -6,7 +6,7 @@ import type { LoginRequest, RegisterRequest, LoginResponse } from '../../shared/
 
 const router = Router();
 
-router.post('/login', async (req: Request<{}, {}, LoginRequest>, res: Response<LoginResponse | { error: string }>) => {
+router.post('/login', async (req: Request<{}, {}, LoginRequest>, res: Response) => {
   try {
     const { username, password } = req.body;
 
@@ -49,7 +49,7 @@ router.post('/login', async (req: Request<{}, {}, LoginRequest>, res: Response<L
   }
 });
 
-router.post('/register', async (req: Request<{}, {}, RegisterRequest>, res: Response<LoginResponse | { error: string }>) => {
+router.post('/register', async (req: Request<{}, {}, RegisterRequest>, res: Response) => {
   try {
     const { username, password, name, email, phone } = req.body;
 

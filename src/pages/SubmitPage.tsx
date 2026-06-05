@@ -210,7 +210,8 @@ const SubmitPage: React.FC = () => {
       }
     } catch (err: any) {
       console.error('提交失败:', err);
-      alert(err?.message || '提交失败，请稍后重试');
+      const errorMsg = err?.response?.data?.error || err?.message || '提交失败，请稍后重试';
+      alert(errorMsg);
     } finally {
       setLoading(false);
     }

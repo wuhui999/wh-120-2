@@ -106,6 +106,9 @@ const MaterialsPage: React.FC = () => {
   const [filters, setFilters] = useState<FilterParams>({});
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const [isEditing, setIsEditing] = useState(false);
+  const [editFormData, setEditFormData] = useState<Partial<Material>>({});
+  const [editSaving, setEditSaving] = useState(false);
   const itemsPerPage = 9;
 
   const fetchMaterials = useCallback(async () => {
@@ -204,6 +207,54 @@ const MaterialsPage: React.FC = () => {
         console.error('删除失败:', error);
       }
     }
+  };
+
+  const handleEdit = () => {
+    if (!selectedMaterial) return;
+    setEditFormData({
+      title: selectedMaterial.title,
+      type: selectedMaterial.type,
+      era: selectedMaterial.era || '',
+      location: selectedMaterial.location || '',
+      town: selectedMaterial.town || '',
+      source: selectedMaterial.source || '',
+      description: selectedMaterial.description || '',
+      tags: selectedMaterial.tags || '',
+    });
+    setIsEditing(true);
+  };
+
+  const handleEditChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+    const { name, value } = e.target;
+    setEditFormData((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleSaveEdit = async () => {
+    if (!selectedMaterial || !editFormData.title?.trim()) {
+      alert('请填写资料标题');
+      return;
+    }
+
+    setEditSaving(true);
+    try {
+      await materialAPI.update(selectedMaterial.id, editFormData);
+      await fetchMaterials();
+      const updated = await materialAPI.get(selectedMaterial.id);
+      setSelectedMaterial(updated.data || updated);
+      setIsEditing(false);
+      alert('保存成功');
+    } catch (error: any) {
+      console.error('保存失败:', error);
+      const errorMsg = error?.response?.data?.error || error?.message || '保存失败，请稍后重试';
+      alert(errorMsg);
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
+  const handleCancelEdit = () => {
+    setIsEditing(false);
+    setEditFormData({});
   };
 
   const paginatedMaterials = materials.slice(
@@ -530,54 +581,179 @@ const MaterialsPage: React.FC = () => {
               </div>
             ) : (
               <div className="flex-1 overflow-y-auto p-6">
-                <div className="mb-6">
-                  <div className="flex items-start justify-between mb-4">
-                    <h2 className="text-2xl font-bold text-[#2C1810]">
-                      {selectedMaterial.title}
-                    </h2>
-                    <StatusBadge status={selectedMaterial.status} />
-                  </div>
+                {isEditing ? (
+                  <div className="space-y-5">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-2">
+                        资料标题 <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        name="title"
+                        value={editFormData.title || ''}
+                        onChange={handleEditChange}
+                        className="w-full px-4 py-3 border border-[#D4C5A9] rounded-lg focus:ring-2 focus:ring-[#B23A48] focus:border-transparent outline-none bg-[#FBF5E6]"
+                      />
+                    </div>
 
-                  <div className="flex flex-wrap gap-4 text-sm text-gray-600">
-                    <div className="flex items-center space-x-1.5">
-                      <FileText className="w-4 h-4 text-[#B23A48]" />
-                      <span>{MaterialTypeLabels[selectedMaterial.type]}</span>
-                    </div>
-                    <div className="flex items-center space-x-1.5">
-                      <MapPin className="w-4 h-4 text-[#B23A48]" />
-                      <span>{selectedMaterial.location}</span>
-                    </div>
-                    <div className="flex items-center space-x-1.5">
-                      <Calendar className="w-4 h-4 text-[#B23A48]" />
-                      <span>{selectedMaterial.era}</span>
-                    </div>
-                    {selectedMaterial.town && (
-                      <div className="flex items-center space-x-1.5">
-                        <MapPin className="w-4 h-4 text-[#B23A48]" />
-                        <span>{selectedMaterial.town}</span>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-2">
+                          资料类型 <span className="text-red-500">*</span>
+                        </label>
+                        <select
+                          name="type"
+                          value={editFormData.type || ''}
+                          onChange={handleEditChange}
+                          className="w-full px-4 py-3 border border-[#D4C5A9] rounded-lg focus:ring-2 focus:ring-[#B23A48] focus:border-transparent outline-none bg-[#FBF5E6]"
+                        >
+                          <option value="">请选择类型</option>
+                          {TYPE_OPTIONS.map((type) => (
+                            <option key={type} value={type}>
+                              {MaterialTypeLabels[type]}
+                            </option>
+                          ))}
+                        </select>
                       </div>
-                    )}
-                    <div className="flex items-center space-x-1.5">
-                      <User className="w-4 h-4 text-[#B23A48]" />
-                      <span>来源: {selectedMaterial.source}</span>
-                    </div>
-                    {selectedMaterial.contributor && (
-                      <div className="flex items-center space-x-1.5">
-                        <Users className="w-4 h-4 text-[#B23A48]" />
-                        <span>投稿人: {selectedMaterial.contributor.name}</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
 
-                <div className="mb-6">
-                  <h4 className="text-lg font-semibold text-[#2C1810] mb-3 pb-2 border-b border-[#D4C5A9]">
-                    资料描述
-                  </h4>
-                  <p className="text-gray-700 leading-relaxed whitespace-pre-wrap">
-                    {selectedMaterial.description}
-                  </p>
-                </div>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-2">
+                          <Calendar className="w-4 h-4 inline mr-1" />
+                          年代
+                        </label>
+                        <input
+                          type="text"
+                          name="era"
+                          value={editFormData.era || ''}
+                          onChange={handleEditChange}
+                          className="w-full px-4 py-3 border border-[#D4C5A9] rounded-lg focus:ring-2 focus:ring-[#B23A48] focus:border-transparent outline-none bg-[#FBF5E6]"
+                          placeholder="如：1950年代"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-2">
+                          <MapPin className="w-4 h-4 inline mr-1" />
+                          地点
+                        </label>
+                        <input
+                          type="text"
+                          name="location"
+                          value={editFormData.location || ''}
+                          onChange={handleEditChange}
+                          className="w-full px-4 py-3 border border-[#D4C5A9] rounded-lg focus:ring-2 focus:ring-[#B23A48] focus:border-transparent outline-none bg-[#FBF5E6]"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-2">
+                          <MapPin className="w-4 h-4 inline mr-1" />
+                          乡镇/街道
+                        </label>
+                        <input
+                          type="text"
+                          name="town"
+                          value={editFormData.town || ''}
+                          onChange={handleEditChange}
+                          className="w-full px-4 py-3 border border-[#D4C5A9] rounded-lg focus:ring-2 focus:ring-[#B23A48] focus:border-transparent outline-none bg-[#FBF5E6]"
+                        />
+                      </div>
+
+                      <div className="md:col-span-2">
+                        <label className="block text-sm font-medium text-gray-700 mb-2">
+                          <User className="w-4 h-4 inline mr-1" />
+                          资料来源 <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          name="source"
+                          value={editFormData.source || ''}
+                          onChange={handleEditChange}
+                          className="w-full px-4 py-3 border border-[#D4C5A9] rounded-lg focus:ring-2 focus:ring-[#B23A48] focus:border-transparent outline-none bg-[#FBF5E6]"
+                        />
+                      </div>
+
+                      <div className="md:col-span-2">
+                        <label className="block text-sm font-medium text-gray-700 mb-2">
+                          <Tag className="w-4 h-4 inline mr-1" />
+                          主题标签
+                        </label>
+                        <input
+                          type="text"
+                          name="tags"
+                          value={editFormData.tags || ''}
+                          onChange={handleEditChange}
+                          className="w-full px-4 py-3 border border-[#D4C5A9] rounded-lg focus:ring-2 focus:ring-[#B23A48] focus:border-transparent outline-none bg-[#FBF5E6]"
+                          placeholder="多个标签用逗号分隔"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-2">
+                        资料描述 <span className="text-red-500">*</span>
+                      </label>
+                      <textarea
+                        name="description"
+                        value={editFormData.description || ''}
+                        onChange={handleEditChange}
+                        rows={8}
+                        className="w-full px-4 py-3 border border-[#D4C5A9] rounded-lg focus:ring-2 focus:ring-[#B23A48] focus:border-transparent outline-none bg-[#FBF5E6] resize-none"
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="mb-6">
+                      <div className="flex items-start justify-between mb-4">
+                        <h2 className="text-2xl font-bold text-[#2C1810]">
+                          {selectedMaterial.title}
+                        </h2>
+                        <StatusBadge status={selectedMaterial.status} />
+                      </div>
+
+                      <div className="flex flex-wrap gap-4 text-sm text-gray-600">
+                        <div className="flex items-center space-x-1.5">
+                          <FileText className="w-4 h-4 text-[#B23A48]" />
+                          <span>{MaterialTypeLabels[selectedMaterial.type]}</span>
+                        </div>
+                        <div className="flex items-center space-x-1.5">
+                          <MapPin className="w-4 h-4 text-[#B23A48]" />
+                          <span>{selectedMaterial.location}</span>
+                        </div>
+                        <div className="flex items-center space-x-1.5">
+                          <Calendar className="w-4 h-4 text-[#B23A48]" />
+                          <span>{selectedMaterial.era}</span>
+                        </div>
+                        {selectedMaterial.town && (
+                          <div className="flex items-center space-x-1.5">
+                            <MapPin className="w-4 h-4 text-[#B23A48]" />
+                            <span>{selectedMaterial.town}</span>
+                          </div>
+                        )}
+                        <div className="flex items-center space-x-1.5">
+                          <User className="w-4 h-4 text-[#B23A48]" />
+                          <span>来源: {selectedMaterial.source}</span>
+                        </div>
+                        {selectedMaterial.contributor && (
+                          <div className="flex items-center space-x-1.5">
+                            <Users className="w-4 h-4 text-[#B23A48]" />
+                            <span>投稿人: {selectedMaterial.contributor.name}</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="mb-6">
+                      <h4 className="text-lg font-semibold text-[#2C1810] mb-3 pb-2 border-b border-[#D4C5A9]">
+                        资料描述
+                      </h4>
+                      <p className="text-gray-700 leading-relaxed whitespace-pre-wrap">
+                        {selectedMaterial.description}
+                      </p>
+                    </div>
+                  </>
+                )}
 
                 {selectedMaterial.attachments && selectedMaterial.attachments.length > 0 && (
                   <div className="mb-6">
@@ -728,64 +904,97 @@ const MaterialsPage: React.FC = () => {
             )}
 
             <div className="border-t border-[#D4C5A9] px-6 py-4 bg-gray-50 flex items-center justify-end space-x-3">
-              {canReview() && selectedMaterial.status === 'pending_review' && (
+              {isEditing ? (
                 <>
                   <button
-                    onClick={() => handleStatusUpdate(selectedMaterial.id, 'pending_compile')}
-                    className="flex items-center space-x-1.5 px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 transition-colors"
+                    onClick={handleCancelEdit}
+                    className="px-4 py-2 bg-gray-200 text-gray-700 rounded-md hover:bg-gray-300 transition-colors"
                   >
-                    <CheckCircle className="w-4 h-4" />
-                    <span>通过初审</span>
+                    取消
                   </button>
                   <button
-                    onClick={() => handleStatusUpdate(selectedMaterial.id, 'rejected')}
-                    className="flex items-center space-x-1.5 px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700 transition-colors"
+                    onClick={handleSaveEdit}
+                    disabled={editSaving}
+                    className="flex items-center space-x-1.5 px-4 py-2 bg-[#B23A48] text-white rounded-md hover:bg-[#8B2500] transition-colors disabled:opacity-50"
                   >
-                    <XCircle className="w-4 h-4" />
-                    <span>退回</span>
+                    {editSaving ? (
+                      <>
+                        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                        <span>保存中...</span>
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle className="w-4 h-4" />
+                        <span>保存修改</span>
+                      </>
+                    )}
+                  </button>
+                </>
+              ) : (
+                <>
+                  {canReview() && selectedMaterial.status === 'pending_review' && (
+                    <>
+                      <button
+                        onClick={() => handleStatusUpdate(selectedMaterial.id, 'pending_compile')}
+                        className="flex items-center space-x-1.5 px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 transition-colors"
+                      >
+                        <CheckCircle className="w-4 h-4" />
+                        <span>通过初审</span>
+                      </button>
+                      <button
+                        onClick={() => handleStatusUpdate(selectedMaterial.id, 'rejected')}
+                        className="flex items-center space-x-1.5 px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700 transition-colors"
+                      >
+                        <XCircle className="w-4 h-4" />
+                        <span>退回</span>
+                      </button>
+                    </>
+                  )}
+                  {canReview() && selectedMaterial.status === 'pending_compile' && (
+                    <button
+                      onClick={() => handleStatusUpdate(selectedMaterial.id, 'adopted')}
+                      className="flex items-center space-x-1.5 px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 transition-colors"
+                    >
+                      <CheckCircle className="w-4 h-4" />
+                      <span>确认采用</span>
+                    </button>
+                  )}
+                  {hasPermission(user?.role, ['compiler' as UserRole, 'admin' as UserRole]) &&
+                    selectedMaterial.status === 'adopted' && (
+                      <button
+                        onClick={() => handleStatusUpdate(selectedMaterial.id, 'restricted')}
+                        className="flex items-center space-x-1.5 px-4 py-2 bg-orange-600 text-white rounded-md hover:bg-orange-700 transition-colors"
+                      >
+                        <AlertTriangle className="w-4 h-4" />
+                        <span>设为受限</span>
+                      </button>
+                    )}
+                  {canEdit(selectedMaterial) && !isEditing && (
+                    <button
+                      onClick={handleEdit}
+                      className="flex items-center space-x-1.5 px-4 py-2 bg-[#B23A48] text-white rounded-md hover:bg-[#8B2500] transition-colors"
+                    >
+                      <Edit3 className="w-4 h-4" />
+                      <span>编辑</span>
+                    </button>
+                  )}
+                  {canDelete(selectedMaterial) && (
+                    <button
+                      onClick={() => handleDelete(selectedMaterial.id)}
+                      className="flex items-center space-x-1.5 px-4 py-2 bg-gray-600 text-white rounded-md hover:bg-gray-700 transition-colors"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      <span>删除</span>
+                    </button>
+                  )}
+                  <button
+                    onClick={handleCloseDetail}
+                    className="px-4 py-2 bg-gray-200 text-gray-700 rounded-md hover:bg-gray-300 transition-colors"
+                  >
+                    关闭
                   </button>
                 </>
               )}
-              {canReview() && selectedMaterial.status === 'pending_compile' && (
-                <button
-                  onClick={() => handleStatusUpdate(selectedMaterial.id, 'adopted')}
-                  className="flex items-center space-x-1.5 px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 transition-colors"
-                >
-                  <CheckCircle className="w-4 h-4" />
-                  <span>确认采用</span>
-                </button>
-              )}
-              {hasPermission(user?.role, ['compiler' as UserRole, 'admin' as UserRole]) &&
-                selectedMaterial.status === 'adopted' && (
-                  <button
-                    onClick={() => handleStatusUpdate(selectedMaterial.id, 'restricted')}
-                    className="flex items-center space-x-1.5 px-4 py-2 bg-orange-600 text-white rounded-md hover:bg-orange-700 transition-colors"
-                  >
-                    <AlertTriangle className="w-4 h-4" />
-                    <span>设为受限</span>
-                  </button>
-                )}
-              {canEdit(selectedMaterial) && (
-                <button className="flex items-center space-x-1.5 px-4 py-2 bg-[#B23A48] text-white rounded-md hover:bg-[#8B2500] transition-colors">
-                  <Edit3 className="w-4 h-4" />
-                  <span>编辑</span>
-                </button>
-              )}
-              {canDelete(selectedMaterial) && (
-                <button
-                  onClick={() => handleDelete(selectedMaterial.id)}
-                  className="flex items-center space-x-1.5 px-4 py-2 bg-gray-600 text-white rounded-md hover:bg-gray-700 transition-colors"
-                >
-                  <Trash2 className="w-4 h-4" />
-                  <span>删除</span>
-                </button>
-              )}
-              <button
-                onClick={handleCloseDetail}
-                className="px-4 py-2 bg-gray-200 text-gray-700 rounded-md hover:bg-gray-300 transition-colors"
-              >
-                关闭
-              </button>
             </div>
           </div>
         </div>

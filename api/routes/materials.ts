@@ -155,12 +155,16 @@ router.get('/:id', authenticateToken, async (req: AuthRequest, res: Response<Mat
   }
 });
 
-router.post('/', authenticateToken, async (req: AuthRequest<{}, {}, MaterialCreateRequest>, res: Response<Material | { error: string }>) => {
+router.post('/', authenticateToken, upload.array('attachments'), async (req: AuthRequest<{}, {}, MaterialCreateRequest>, res: Response<Material | { error: string }>) => {
   try {
-    const { title, type, era, location, town, source, description, authScope, authExpireDate } = req.body;
+    const { title, type, era, location, town, source, description, authScope, authExpireDate, status, tags } = req.body;
 
-    if (!title || !type) {
-      return res.status(400).json({ error: '请填写资料标题和类型' });
+    if (!title) {
+      return res.status(400).json({ error: '请填写资料标题' });
+    }
+
+    if (status !== 'draft' && !type) {
+      return res.status(400).json({ error: '请选择资料类型' });
     }
 
     const [id] = await db('materials').insert({
@@ -171,13 +175,28 @@ router.post('/', authenticateToken, async (req: AuthRequest<{}, {}, MaterialCrea
       town,
       source,
       description,
-      status: 'draft',
+      tags,
+      status: status || 'draft',
       contributor_id: req.user!.id,
       auth_scope: authScope,
       auth_expire_date: authExpireDate,
     });
 
+    if (req.files && Array.isArray(req.files)) {
+      for (const file of req.files) {
+        await db('attachments').insert({
+          material_id: id,
+          filename: file.filename,
+          original_name: file.originalname,
+          mimetype: file.mimetype,
+          size: file.size,
+          path: `/uploads/${file.filename}`,
+        });
+      }
+    }
+
     const material = await db('materials').where('id', id).first();
+    const attachments = await db('attachments').where('material_id', id);
     const mat = material as any;
 
     res.json({
@@ -187,7 +206,15 @@ router.post('/', authenticateToken, async (req: AuthRequest<{}, {}, MaterialCrea
       authExpireDate: mat.auth_expire_date,
       createdAt: mat.created_at,
       updatedAt: mat.updated_at,
-      attachments: [],
+      attachments: attachments.map((a) => ({
+        id: a.id,
+        materialId: a.material_id,
+        filename: a.filename,
+        originalName: a.original_name,
+        mimetype: a.mimetype,
+        size: a.size,
+        path: a.path,
+      })),
     } as Material);
   } catch (error) {
     console.error('创建资料错误:', error);

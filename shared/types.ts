@@ -39,6 +39,7 @@ export interface Material {
   town?: string;
   source: string;
   description: string;
+  tags?: string;
   status: MaterialStatus;
   contributorId: number;
   authScope: AuthScope;
@@ -151,13 +152,15 @@ export interface LoginResponse {
 
 export interface MaterialCreateRequest {
   title: string;
-  type: MaterialType;
-  era: string;
-  location: string;
+  type?: MaterialType;
+  era?: string;
+  location?: string;
   town?: string;
-  source: string;
-  description: string;
-  authScope: AuthScope;
+  source?: string;
+  description?: string;
+  tags?: string;
+  status?: MaterialStatus;
+  authScope?: AuthScope;
   authExpireDate?: string;
 }
 

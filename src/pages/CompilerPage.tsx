@@ -132,6 +132,9 @@ const CompilerPage: React.FC = () => {
     setEditorTitle(chapter.title);
     setEditorContent(chapter.content || '');
     setSaveSuccess(false);
+    if (editorRef.current) {
+      editorRef.current.innerHTML = chapter.content || '';
+    }
   };
 
   const handleCreateChapter = async () => {
@@ -151,7 +154,16 @@ const CompilerPage: React.FC = () => {
   };
 
   const handleSaveDraft = async () => {
-    if (!selectedChapter) return;
+    if (!selectedChapter) {
+      alert('请先选择一个章节');
+      return;
+    }
+
+    if (!editorTitle.trim()) {
+      alert('请填写章节标题');
+      return;
+    }
+
     try {
       setIsSaving(true);
       await chapterAPI.update(selectedChapter.id, {
@@ -160,22 +172,49 @@ const CompilerPage: React.FC = () => {
       });
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 2000);
-      fetchData();
-    } catch (error) {
+      await fetchData();
+    } catch (error: any) {
       console.error('Failed to save draft:', error);
+      const errorMsg = error?.response?.data?.error || error?.message || '保存失败，请稍后重试';
+      alert(errorMsg);
     } finally {
       setIsSaving(false);
     }
   };
 
   const handleSubmitForReview = async () => {
-    if (!selectedChapter) return;
+    if (!selectedChapter) {
+      alert('请先选择一个章节');
+      return;
+    }
+
+    if (!editorTitle.trim()) {
+      alert('请填写章节标题');
+      return;
+    }
+
+    if (!editorContent || editorContent === '<br>') {
+      alert('请填写章节内容');
+      return;
+    }
+
+    if (!window.confirm('确定要提交该章节进行审稿吗？提交后将无法继续编辑。')) {
+      return;
+    }
+
     try {
       setIsSubmitting(true);
+      await chapterAPI.update(selectedChapter.id, {
+        title: editorTitle,
+        content: editorContent,
+      });
       await chapterAPI.submitForReview(selectedChapter.id);
-      fetchData();
-    } catch (error) {
+      await fetchData();
+      alert('提交审稿成功！');
+    } catch (error: any) {
       console.error('Failed to submit for review:', error);
+      const errorMsg = error?.response?.data?.error || error?.message || '提交失败，请稍后重试';
+      alert(errorMsg);
     } finally {
       setIsSubmitting(false);
     }
@@ -451,7 +490,7 @@ const CompilerPage: React.FC = () => {
                   contentEditable
                   className="flex-1 p-4 outline-none overflow-y-auto text-[#2C1810] leading-relaxed"
                   onInput={(e) => setEditorContent(e.currentTarget.innerHTML)}
-                  dangerouslySetInnerHTML={{ __html: editorContent }}
+                  onBlur={(e) => setEditorContent(e.currentTarget.innerHTML)}
                   style={{ minHeight: '200px' }}
                 />
               </div>
