@@ -2,14 +2,12 @@ import axios from 'axios';
 import type {
   Material,
   Chapter,
-  Citation,
-  ReviewRecord,
-  VersionSnapshot,
   Authorization,
   User,
   MaterialStatus,
   MaterialType,
   ReviewStatus,
+  MaterialStatusHistory,
 } from '../../shared/types';
 
 const API_BASE = '/api';
@@ -67,6 +65,7 @@ export const materialAPI = {
     topic?: string;
     status?: MaterialStatus;
     type?: MaterialType;
+    contributorId?: number;
   }) => api.get('/materials', { params }).then((res) => res.data),
   get: (id: number) => api.get(`/materials/${id}`).then((res) => res.data),
   create: (data: FormData) =>
@@ -76,6 +75,13 @@ export const materialAPI = {
   updateStatus: (id: number, status: MaterialStatus, comments?: string) =>
     api.patch(`/materials/${id}/status`, { status, comments }).then((res) => res.data),
   delete: (id: number) => api.delete(`/materials/${id}`).then((res) => res.data),
+};
+
+export const materialStatusHistoryAPI = {
+  getByMaterialId: (materialId: number) =>
+    api.get(`/material-status-history/material/${materialId}`).then((res) => res.data as MaterialStatusHistory[]),
+  getMyHistory: () =>
+    api.get('/material-status-history/my').then((res) => res.data as MaterialStatusHistory[]),
 };
 
 export const chapterAPI = {

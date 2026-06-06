@@ -132,6 +132,17 @@ export interface Authorization {
   createdAt: string;
 }
 
+export interface MaterialStatusHistory {
+  id: number;
+  materialId: number;
+  oldStatus?: MaterialStatus;
+  newStatus: MaterialStatus;
+  operatorId: number;
+  comments?: string;
+  operator?: { name: string; role: UserRole };
+  createdAt: string;
+}
+
 export interface LoginRequest {
   username: string;
   password: string;

@@ -5,7 +5,8 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import db from '../db';
 import authenticateToken, { AuthRequest } from '../middleware/auth';
-import type { Material, MaterialCreateRequest, MaterialStatus, AuthScope } from '../../shared/types';
+import { createStatusHistory } from './materialStatusHistory';
+import type { Material, MaterialCreateRequest, MaterialStatus } from '../../shared/types';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -167,6 +168,7 @@ router.post('/', authenticateToken, upload.array('attachments'), async (req: Aut
       return res.status(400).json({ error: '请选择资料类型' });
     }
 
+    const initialStatus = status || 'draft';
     const [id] = await db('materials').insert({
       title,
       type,
@@ -176,11 +178,19 @@ router.post('/', authenticateToken, upload.array('attachments'), async (req: Aut
       source,
       description,
       tags,
-      status: status || 'draft',
+      status: initialStatus,
       contributor_id: req.user!.id,
       auth_scope: authScope,
       auth_expire_date: authExpireDate,
     });
+
+    await createStatusHistory(
+      id,
+      undefined,
+      initialStatus,
+      req.user!.id,
+      initialStatus === 'draft' ? '创建草稿' : '提交审核'
+    );
 
     if (req.files && Array.isArray(req.files)) {
       for (const file of req.files) {
@@ -236,6 +246,18 @@ router.put('/:id', authenticateToken, async (req: AuthRequest, res: Response<Mat
       return res.status(403).json({ error: '您没有权限修改此资料' });
     }
 
+    const oldStatus = material.status as MaterialStatus;
+
+    if (status && oldStatus !== status) {
+      await createStatusHistory(
+        id,
+        oldStatus,
+        status,
+        req.user!.id,
+        '更新资料信息'
+      );
+    }
+
     await db('materials').where('id', id).update({
       title,
       type,
@@ -280,7 +302,7 @@ router.put('/:id', authenticateToken, async (req: AuthRequest, res: Response<Mat
 router.patch('/:id/status', authenticateToken, async (req: AuthRequest, res: Response<Material | { error: string }>) => {
   try {
     const { id } = req.params;
-    const { status } = req.body as { status: MaterialStatus };
+    const { status, comments } = req.body as { status: MaterialStatus; comments?: string };
 
     if (!status) {
       return res.status(400).json({ error: '请指定状态' });
@@ -289,6 +311,18 @@ router.patch('/:id/status', authenticateToken, async (req: AuthRequest, res: Res
     const material = await db('materials').where('id', id).first();
     if (!material) {
       return res.status(404).json({ error: '资料不存在' });
+    }
+
+    const oldStatus = material.status as MaterialStatus;
+
+    if (oldStatus !== status) {
+      await createStatusHistory(
+        id,
+        oldStatus,
+        status,
+        req.user!.id,
+        comments
+      );
     }
 
     await db('materials').where('id', id).update({

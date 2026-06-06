@@ -19,17 +19,17 @@ import {
   CheckCircle,
   XCircle,
   AlertTriangle,
-  Eye,
   File,
   Link2,
   Shield,
   History,
   User,
 } from 'lucide-react';
-import { materialAPI, citationAPI, authorizationAPI } from '../api';
+import { materialAPI, citationAPI, authorizationAPI, materialStatusHistoryAPI } from '../api';
 import { useAppStore } from '../store';
 import { cn, formatDate, formatDateOnly, hasPermission } from '../utils';
 import StatusBadge from '../components/StatusBadge';
+import StatusTimeline from '../components/StatusTimeline';
 import Empty from '../components/Empty';
 import type {
   Material,
@@ -38,12 +38,12 @@ import type {
   UserRole,
   Citation,
   Authorization,
+  MaterialStatusHistory,
 } from '../../shared/types';
 import {
   MaterialStatusLabels,
   MaterialTypeLabels,
   AuthScopeLabels,
-  UserRoleLabels,
 } from '../../shared/types';
 
 const TOWNS = [
@@ -101,6 +101,7 @@ const MaterialsPage: React.FC = () => {
   const [selectedMaterial, setSelectedMaterial] = useState<Material | null>(null);
   const [citations, setCitations] = useState<Citation[]>([]);
   const [authorizations, setAuthorizations] = useState<Authorization[]>([]);
+  const [statusHistory, setStatusHistory] = useState<MaterialStatusHistory[]>([]);
   const [detailLoading, setDetailLoading] = useState(false);
   const [showFilters, setShowFilters] = useState(true);
   const [filters, setFilters] = useState<FilterParams>({});
@@ -109,6 +110,11 @@ const MaterialsPage: React.FC = () => {
   const [isEditing, setIsEditing] = useState(false);
   const [editFormData, setEditFormData] = useState<Partial<Material>>({});
   const [editSaving, setEditSaving] = useState(false);
+  const [showStatusCommentDialog, setShowStatusCommentDialog] = useState<{
+    show: boolean;
+    status: MaterialStatus | null;
+  }>({ show: false, status: null });
+  const [statusComment, setStatusComment] = useState('');
   const itemsPerPage = 9;
 
   const fetchMaterials = useCallback(async () => {
@@ -151,15 +157,17 @@ const MaterialsPage: React.FC = () => {
   const handleViewDetail = async (material: Material) => {
     setDetailLoading(true);
     try {
-      const [detailResponse, citationsResponse, authResponse] = await Promise.all([
+      const [detailResponse, citationsResponse, authResponse, historyResponse] = await Promise.all([
         materialAPI.get(material.id),
         citationAPI.list({ materialId: material.id }),
         authorizationAPI.list({ materialId: material.id }),
+        materialStatusHistoryAPI.getByMaterialId(material.id),
       ]);
       
       setSelectedMaterial(detailResponse.data || detailResponse);
       setCitations(citationsResponse.data || citationsResponse || []);
       setAuthorizations(authResponse.data || authResponse || []);
+      setStatusHistory(historyResponse || []);
     } catch (error) {
       console.error('获取资料详情失败:', error);
       setSelectedMaterial(material);
@@ -172,6 +180,27 @@ const MaterialsPage: React.FC = () => {
     setSelectedMaterial(null);
     setCitations([]);
     setAuthorizations([]);
+    setStatusHistory([]);
+  };
+
+  const openStatusCommentDialog = (status: MaterialStatus) => {
+    setShowStatusCommentDialog({ show: true, status });
+    setStatusComment('');
+  };
+
+  const closeStatusCommentDialog = () => {
+    setShowStatusCommentDialog({ show: false, status: null });
+    setStatusComment('');
+  };
+
+  const confirmStatusUpdate = async () => {
+    if (!selectedMaterial || !showStatusCommentDialog.status) return;
+    try {
+      await handleStatusUpdate(selectedMaterial.id, showStatusCommentDialog.status, statusComment);
+      closeStatusCommentDialog();
+    } catch (error) {
+      console.error('更新状态失败:', error);
+    }
   };
 
   const handleFilterChange = (key: keyof FilterParams, value: string | undefined) => {
@@ -185,15 +214,18 @@ const MaterialsPage: React.FC = () => {
     setFilters({});
   };
 
-  const handleStatusUpdate = async (id: number, status: MaterialStatus) => {
+  const handleStatusUpdate = async (id: number, status: MaterialStatus, comments?: string) => {
     try {
-      await materialAPI.updateStatus(id, status);
+      await materialAPI.updateStatus(id, status, comments);
       await fetchMaterials();
       if (selectedMaterial?.id === id) {
         setSelectedMaterial((prev) => prev ? { ...prev, status } : null);
+        const updatedHistory = await materialStatusHistoryAPI.getByMaterialId(id);
+        setStatusHistory(updatedHistory || []);
       }
     } catch (error) {
       console.error('更新状态失败:', error);
+      throw error;
     }
   };
 
@@ -888,6 +920,17 @@ const MaterialsPage: React.FC = () => {
                   )}
                 </div>
 
+                {(hasPermission(user?.role, ['compiler' as UserRole, 'admin' as UserRole, 'expert' as UserRole]) ||
+                  (selectedMaterial && user?.id === selectedMaterial.contributorId)) && (
+                  <div className="mb-6">
+                    <h4 className="text-lg font-semibold text-[#2C1810] mb-3 pb-2 border-b border-[#D4C5A9]">
+                      <History className="w-5 h-5 inline mr-2 text-[#B23A48]" />
+                      操作历史
+                    </h4>
+                    <StatusTimeline history={statusHistory} />
+                  </div>
+                )}
+
                 <div className="text-sm text-gray-500 pt-4 border-t border-gray-200">
                   <div className="flex flex-wrap gap-6">
                     <div className="flex items-center space-x-1.5">
@@ -935,14 +978,14 @@ const MaterialsPage: React.FC = () => {
                   {canReview() && selectedMaterial.status === 'pending_review' && (
                     <>
                       <button
-                        onClick={() => handleStatusUpdate(selectedMaterial.id, 'pending_compile')}
+                        onClick={() => openStatusCommentDialog('pending_compile')}
                         className="flex items-center space-x-1.5 px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 transition-colors"
                       >
                         <CheckCircle className="w-4 h-4" />
                         <span>通过初审</span>
                       </button>
                       <button
-                        onClick={() => handleStatusUpdate(selectedMaterial.id, 'rejected')}
+                        onClick={() => openStatusCommentDialog('rejected')}
                         className="flex items-center space-x-1.5 px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700 transition-colors"
                       >
                         <XCircle className="w-4 h-4" />
@@ -952,7 +995,7 @@ const MaterialsPage: React.FC = () => {
                   )}
                   {canReview() && selectedMaterial.status === 'pending_compile' && (
                     <button
-                      onClick={() => handleStatusUpdate(selectedMaterial.id, 'adopted')}
+                      onClick={() => openStatusCommentDialog('adopted')}
                       className="flex items-center space-x-1.5 px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 transition-colors"
                     >
                       <CheckCircle className="w-4 h-4" />
@@ -962,7 +1005,7 @@ const MaterialsPage: React.FC = () => {
                   {hasPermission(user?.role, ['compiler' as UserRole, 'admin' as UserRole]) &&
                     selectedMaterial.status === 'adopted' && (
                       <button
-                        onClick={() => handleStatusUpdate(selectedMaterial.id, 'restricted')}
+                        onClick={() => openStatusCommentDialog('restricted')}
                         className="flex items-center space-x-1.5 px-4 py-2 bg-orange-600 text-white rounded-md hover:bg-orange-700 transition-colors"
                       >
                         <AlertTriangle className="w-4 h-4" />
@@ -995,6 +1038,59 @@ const MaterialsPage: React.FC = () => {
                   </button>
                 </>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showStatusCommentDialog.show && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-4">
+          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full">
+            <div className="bg-gradient-to-r from-[#8B2500] to-[#B23A48] text-white px-6 py-4">
+              <h3 className="text-lg font-bold">
+                {showStatusCommentDialog.status === 'pending_compile' && '通过初审'}
+                {showStatusCommentDialog.status === 'rejected' && '退回资料'}
+                {showStatusCommentDialog.status === 'adopted' && '确认采用'}
+                {showStatusCommentDialog.status === 'restricted' && '设为受限'}
+              </h3>
+            </div>
+            <div className="p-6">
+              <div className="mb-4">
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  备注说明（可选）
+                </label>
+                <textarea
+                  value={statusComment}
+                  onChange={(e) => setStatusComment(e.target.value)}
+                  rows={4}
+                  className="w-full px-4 py-3 border border-[#D4C5A9] rounded-lg focus:ring-2 focus:ring-[#B23A48] focus:border-transparent outline-none bg-[#FBF5E6] resize-none"
+                  placeholder={
+                    showStatusCommentDialog.status === 'rejected'
+                      ? '请填写退回原因，以便投稿人了解具体问题...'
+                      : '请填写备注说明（可选）...'
+                  }
+                />
+              </div>
+              <div className="flex justify-end space-x-3">
+                <button
+                  onClick={closeStatusCommentDialog}
+                  className="px-4 py-2 bg-gray-200 text-gray-700 rounded-md hover:bg-gray-300 transition-colors"
+                >
+                  取消
+                </button>
+                <button
+                  onClick={confirmStatusUpdate}
+                  className={`px-4 py-2 text-white rounded-md transition-colors ${
+                    showStatusCommentDialog.status === 'rejected'
+                      ? 'bg-red-600 hover:bg-red-700'
+                      : showStatusCommentDialog.status === 'restricted'
+                      ? 'bg-orange-600 hover:bg-orange-700'
+                      : 'bg-green-600 hover:bg-green-700'
+                  }`}
+                >
+                  确认
+                </button>
+              </div>
             </div>
           </div>
         </div>

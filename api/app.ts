@@ -13,6 +13,7 @@ import dotenv from 'dotenv'
 import { fileURLToPath } from 'url'
 import authRoutes from './routes/auth.js'
 import materialRoutes from './routes/materials.js'
+import materialStatusHistoryRoutes from './routes/materialStatusHistory.js'
 import chapterRoutes from './routes/chapters.js'
 import citationRoutes from './routes/citations.js'
 import reviewRoutes from './routes/reviews.js'
@@ -40,6 +41,7 @@ app.use('/uploads', express.static(path.join(__dirname, '../uploads')))
  */
 app.use('/api/auth', authRoutes)
 app.use('/api/materials', materialRoutes)
+app.use('/api/material-status-history', materialStatusHistoryRoutes)
 app.use('/api/chapters', chapterRoutes)
 app.use('/api/citations', citationRoutes)
 app.use('/api/reviews', reviewRoutes)
